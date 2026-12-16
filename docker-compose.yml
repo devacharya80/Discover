@@ -41,7 +41,6 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_BASE_URL: http://localhost:5000/api
         VITE_TILE_URL: ${VITE_TILE_URL:-}
         VITE_TILE_ATTRIBUTION: ${VITE_TILE_ATTRIBUTION:-}
     depends_on:

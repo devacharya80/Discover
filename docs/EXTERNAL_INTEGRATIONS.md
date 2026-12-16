@@ -55,7 +55,7 @@ npm, Prisma engine downloads, Docker image registries, Playwright browser downlo
 | JWT_SECRET | Mandatory private backend signing material. Generate at least 32 random characters per environment using the README PowerShell command. If lost, replace consistently across instances and sign in again. No recovery provider. |
 | NODE_ENV | development locally, test for isolated tests, production enables Secure cookies and requires HTTPS origin. |
 | PORT, FRONTEND_URL | API port 5000 and exact allowed origin http://localhost:5173 by default. Use same-site HTTPS in production. |
-| VITE_API_BASE_URL | Public API base including /api, compiled into the frontend. Defaults to http://localhost:5000/api. |
+| VITE_API_BASE_URL | Vite development override only. Defaults to http://localhost:5000/api. Production builds always use /api. |
 | POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD | Local database container initialization settings. Compose requires a URL-safe POSTGRES_PASSWORD for the local volume. Never copy into production. Changing initialization variables does not rotate an existing volume's account. |
 | DEMO_PASSWORD, BROWSER_CHANNEL | Optional local seed password and smoke browser selection. No production purpose. |
 
