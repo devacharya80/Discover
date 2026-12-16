@@ -1,3 +1,4 @@
+import { HttpError } from "../lib/http.js";
 import prisma from "../lib/prisma.js";
 import type { UserType } from "../types/user.type.js";
 import type { UpdateProfileType } from "../types/auth.schema.js";
@@ -22,15 +23,12 @@ export const getUserService = async (userId: string): Promise<UserType> => {
     select: userProfileSelect,
   });
 
-  if (!user) throw new Error("User not found");
+  if (!user) throw new HttpError(404, "User not found");
 
   return user;
 };
 
-export const updateUserService = async (
-  userId: string,
-  userData: UpdateProfileType,
-): Promise<UserType> => {
+export const updateUserService = async (userId: string, userData: UpdateProfileType): Promise<UserType> => {
   return await prisma.$transaction(
     async (tx) => {
       if (userData.name !== undefined) {
@@ -76,9 +74,7 @@ export const updateUserService = async (
             location.state === undefined ||
             location.pincode === undefined
           ) {
-            throw new Error(
-              "Address, city, state and pincode are required",
-            );
+            throw new HttpError(400, "Address, city, state and pincode are required");
           }
 
           await tx.userLocation.create({

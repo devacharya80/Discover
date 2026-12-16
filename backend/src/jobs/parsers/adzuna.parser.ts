@@ -27,8 +27,10 @@ export const parseAdzunaJob = (job: AdzunaJob): NormalizedExternalJob => {
     ...(mode !== undefined && { mode }),
     experienceLevel: mapAdzunaExperienceLevel(job.title),
     skills: extractAdzunaSkills(job.title, job.description),
-    ...(job.salary_min !== undefined && { salaryMin: job.salary_min }),
-    ...(job.salary_max !== undefined && { salaryMax: job.salary_max }),
+    ...(Number(job.salary_is_predicted) === 0 &&
+      job.salary_min !== undefined && { salaryMin: Math.round(job.salary_min) }),
+    ...(Number(job.salary_is_predicted) === 0 &&
+      job.salary_max !== undefined && { salaryMax: Math.round(job.salary_max) }),
     applicationUrl: job.redirect_url,
     createdAt: new Date(job.created),
   };

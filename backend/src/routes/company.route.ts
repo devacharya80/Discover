@@ -1,12 +1,22 @@
+import { research } from "../services/research.js";
 import express from "express";
 const companyRouter = express.Router();
 import {
-  createCompanyController, getCompanyController, getAllCompanyController,
-  updateCompanyController, createCompanyLocationController, getCompanyLocationController,
-  updateCompanyLocationController, deleteCompanyLocationController,
+  verificationController,
+  createCompanyController,
+  getCompanyController,
+  getAllCompanyController,
+  updateCompanyController,
+  createCompanyLocationController,
+  getCompanyLocationController,
+  updateCompanyLocationController,
+  deleteCompanyLocationController,
 } from "../controller/company.controller.js";
 import {
-  createJobController, getCompanyAllJobsController, getCompanyJobController,
+  manageJobsController,
+  createJobController,
+  getCompanyAllJobsController,
+  getCompanyJobController,
   updateCompanyJobController,
 } from "../controller/job.controller.js";
 import { authenticate } from "../middleware/auth.middleware.js";
@@ -26,4 +36,13 @@ companyRouter.get("/:companyId/jobs", getCompanyAllJobsController);
 companyRouter.get("/:companyId/job/:jobId", getCompanyJobController);
 companyRouter.patch("/:companyId/job/:jobId", authenticate, updateCompanyJobController);
 
+companyRouter.patch("/:id/verification", authenticate, verificationController);
+companyRouter.get("/:companyId/manage/jobs", authenticate, manageJobsController);
+companyRouter.post("/:id/research", authenticate, async (req, res) => {
+  if (!["company", "people"].includes(req.body?.topic))
+    return res.status(400).json({ message: "Choose company or people" });
+  return res.json({
+    data: await research(req.user.userId, String(req.params.id), req.body.topic === "people"),
+  });
+});
 export default companyRouter;

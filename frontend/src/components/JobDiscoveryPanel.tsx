@@ -1,71 +1,151 @@
-import { useEffect, useState } from "react";
-import { Briefcase, ChevronRight, Search, MapPin, ExternalLink } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { getJobs } from "../api/job.api";
-import type { Job } from "../types/job.type";
-
-const label = (v: string) =>
-  v.replace(/_/g, " ").toLowerCase().replace(/(^| )\w/g, (m) => m.toUpperCase());
-
-export default function JobDiscoveryPanel() {
-  const navigate = useNavigate();
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { getJobs, getCompanyJobs } from "../api/job.api";
+import type { JobsResponse, JobQuery } from "../types/job.type";
+import Attribution from "./Attribution";
+const options = {
+  type: ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP", "FREELANCE"],
+  mode: ["REMOTE", "HYBRID", "ON_SITE"],
+  experienceLevel: ["ENTRYLEVEL", "JUNIOR", "MID_LEVEL", "SENIOR", "LEAD", "EXECUTIVE"],
+  sortBy: ["createdAt", "title", "salaryMin", "salaryMax"],
+  sortOrder: ["desc", "asc"],
+};
+export default function JobDiscoveryPanel({
+  companyId,
+  enabled = true,
+  city,
+  onCityChange,
+}: {
+  companyId?: string;
+  enabled?: boolean;
+  city?: string;
+  onCityChange?: (city: string) => void;
+}) {
+  const [q, set] = useState<JobQuery>({});
+  const [result, show] = useState<JobsResponse>();
+  const [error, fail] = useState("");
+  const sameCity = city === undefined || city === (q.city ?? "");
+  const page = sameCity ? (q.page ?? 1) : 1;
   useEffect(() => {
-    if (!open) return;
+    if (!enabled) return;
+    let live = true;
     const t = setTimeout(() => {
-      setLoading(true);
-      getJobs({ search: search || undefined, limit: 8 })
-        .then((r) => setJobs(r.data))
-        .catch(console.error)
-        .finally(() => setLoading(false));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [search, open]);
-
+      const request = companyId
+        ? getCompanyJobs(companyId, q)
+        : getJobs({ ...q, city: (city ?? q.city) || undefined, page });
+      request
+        .then((r) => {
+          if (live) {
+            show(r);
+            fail("");
+          }
+        })
+        .catch((e) => {
+          if (live) fail(e.message);
+        });
+    }, 220);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [companyId, q, enabled, city, page]);
+  function change(next: JobQuery) {
+    show(undefined);
+    fail("");
+    set(next.page && city !== undefined ? { ...next, city } : next);
+  }
   return (
-    <div className="absolute left-4 top-24 z-20 w-[min(390px,calc(100vw-32px))]">
-      <button onClick={() => setOpen((x) => !x)} className="rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold shadow-lg hover:bg-gray-50">
-        <Briefcase size={16} className="mr-2 inline" />Discover jobs
-      </button>
-      {open && (
-        <div className="mt-2 overflow-hidden rounded-2xl border bg-white shadow-2xl">
-          <div className="border-b p-3">
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-3 text-gray-400" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs, skills or companies..." className="w-full rounded-xl bg-gray-100 py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-gray-200" />
+    <section className={companyId ? "p-5" : ""}>
+      <h1>Open jobs</h1>
+      <div className="fields">
+        {(["search", "city"] as const).map((k) => (
+          <input
+            key={k}
+            aria-label={"Job " + k}
+            placeholder={k === "search" ? "Job title, description or company" : "City"}
+            value={k === "city" && city !== undefined ? city : (q[k] ?? "")}
+            onChange={(e) => {
+              if (k === "city") onCityChange?.(e.target.value);
+              change({ ...q, page: 1, [k]: e.target.value || undefined });
+            }}
+          />
+        ))}
+        {Object.entries(options).map(([k, values]) => (
+          <select
+            key={k}
+            aria-label={k}
+            value={q[k as keyof JobQuery] ?? ""}
+            onChange={(e) => change({ ...q, page: 1, [k]: e.target.value || undefined })}
+          >
+            <option value="">
+              {
+                {
+                  type: "All job types",
+                  mode: "All modes",
+                  experienceLevel: "All levels",
+                  sortBy: "Posted date",
+                  sortOrder: "Descending",
+                }[k]
+              }
+            </option>
+            {values.map((v) => (
+              <option key={v} value={v}>
+                {v.replaceAll("_", " ").toLowerCase()}
+              </option>
+            ))}
+          </select>
+        ))}
+      </div>
+      <div className="resultbar">
+        <span role="status">
+          {error || (!result ? "Loading jobs..." : result.pagination.total + " jobs")}
+        </span>
+        <button
+          onClick={() => {
+            onCityChange?.("");
+            change({});
+          }}
+        >
+          Clear filters
+        </button>
+      </div>
+      {error ? (
+        <button onClick={() => change({ ...q })}>Retry</button>
+      ) : (
+        result && (
+          <>
+            {!result.data.length && <p>No active jobs found.</p>}
+            {result.data.map((j) => (
+              <article className="row" key={j.id}>
+                <Link to={(companyId ? "/company/" + companyId : "") + "/job/" + j.id}>{j.title}</Link>
+                <p>
+                  {j.company?.name} {j.externalJob?.externalLocationName ?? j.location?.city}
+                </p>
+                <p>
+                  {[j.type, j.mode, j.experienceLevel]
+                    .filter((v) => v !== "UNKNOWN")
+                    .join(" / ")
+                    .replaceAll("_", " ")
+                    .toLowerCase()}
+                </p>
+                <Attribution job={j} />
+              </article>
+            ))}
+            <div className="resultbar">
+              <button disabled={page <= 1} onClick={() => change({ ...q, page: page - 1 })}>
+                Previous
+              </button>
+              Page {page}
+              <button
+                disabled={!result.pagination.hasNextPage}
+                onClick={() => change({ ...q, page: page + 1 })}
+              >
+                Next
+              </button>
             </div>
-          </div>
-          <div className="max-h-[55vh] overflow-y-auto p-2">
-            {loading ? <p className="p-4 text-sm text-gray-500">Searching...</p> : !jobs.length ? <p className="p-4 text-sm text-gray-500">No active jobs found.</p> : jobs.map((job) => {
-              const location = job.location
-                ? \`\${job.location.city}, \${job.location.state}\`
-                : job.externalJob?.externalLocationName ?? (job.mode === "REMOTE" ? "Remote" : "Location not specified");
-              return (
-                <button key={job.id} onClick={() => navigate("/job/" + job.id)} className="group w-full rounded-xl p-3 text-left hover:bg-gray-50">
-                  <div className="flex justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{job.title}</p>
-                      <p className="mt-1 truncate text-xs font-medium text-gray-600">{job.company?.name ?? "Company unavailable"}</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <span className="rounded bg-gray-100 px-2 py-1 text-[10px]">{label(job.type)}</span>
-                        <span className="rounded bg-gray-100 px-2 py-1 text-[10px]">{label(job.mode)}</span>
-                        <span className="rounded bg-gray-100 px-2 py-1 text-[10px]">{label(job.experienceLevel)}</span>
-                      </div>
-                      <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-500"><MapPin size={12} />{location}</p>
-                      {job.source === "EXTERNAL" && <p className="mt-1 flex items-center gap-1 text-[10px] text-gray-400"><ExternalLink size={11} />Adzuna listing</p>}
-                    </div>
-                    <ChevronRight size={16} className="mt-1 shrink-0 text-gray-400 group-hover:translate-x-0.5" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          </>
+        )
       )}
-    </div>
+    </section>
   );
 }

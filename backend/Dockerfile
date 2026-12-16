@@ -15,10 +15,9 @@ ENV NPM_CONFIG_IGNORE_SCRIPTS=true
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/src/generated ./src/generated
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 COPY docker-entrypoint.sh ./
-RUN chmod +x docker-entrypoint.sh
+RUN sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh
 EXPOSE 5000
 CMD ["./docker-entrypoint.sh"]

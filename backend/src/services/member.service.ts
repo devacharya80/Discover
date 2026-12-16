@@ -1,14 +1,16 @@
+import { requireMember } from "./access.js";
+import { HttpError } from "../lib/http.js";
 import prisma from "../lib/prisma.js";
-
-const canManage = (role: string) => role === "OWNER" || role === "ADMIN";
 
 export const getCompanyMembersService = async (companyId: string) =>
   prisma.companyMember.findMany({
-    where: { companyId },
+    where: { companyId, company: { status: "ACTIVE" } },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, role: true, createdAt: true,
-      user: { select: { id: true, name: true } },
+      id: true,
+      role: true,
+      createdAt: true,
+      user: { select: { name: true } },
     },
   });
 
@@ -17,61 +19,74 @@ export const addCompanyMemberService = async (
   companyId: string,
   userEmail: string,
   role: "ADMIN" | "OWNER" | "RECRUITER",
-) => {
-  const actor = await prisma.companyMember.findUnique({
-    where: { userId_companyId: { userId: actorId, companyId } },
-    select: { role: true },
+) =>
+  prisma.$transaction(async (tx) => {
+    const actor = await requireMember(tx, actorId, companyId);
+
+    const user = await tx.user.findUnique({
+      where: { email: userEmail.toLowerCase().trim() },
+      select: { id: true, name: true, email: true },
+    });
+    if (!user) throw new HttpError(404, "User not found");
+
+    if (role !== "RECRUITER" && actor.role !== "OWNER")
+      throw new HttpError(403, "Only owners may assign elevated roles");
+
+    return tx.companyMember.create({
+      data: { userId: user.id, companyId, role },
+      include: { user: { select: { id: true, name: true, email: true } } },
+    });
   });
-  if (!actor || !canManage(actor.role)) throw new Error("You are not authorized to manage members");
-
-  const user = await prisma.user.findUnique({ where: { email: userEmail.toLowerCase().trim() }, select: { id: true, name: true, email: true } });
-  if (!user) throw new Error("User not found");
-
-  if (role === "OWNER" && actor.role !== "OWNER") throw new Error("Only an owner can assign owner role");
-
-  return prisma.companyMember.upsert({
-    where: { userId_companyId: { userId: user.id, companyId } },
-    create: { userId: user.id, companyId, role },
-    update: { role },
-    include: { user: { select: { id: true, name: true, email: true } } },
-  });
-};
 
 export const updateCompanyMemberService = async (
   actorId: string,
   companyId: string,
   memberId: string,
   role: "ADMIN" | "OWNER" | "RECRUITER",
-) => {
-  const actor = await prisma.companyMember.findUnique({ where: { userId_companyId: { userId: actorId, companyId } }, select: { role: true } });
-  if (!actor || !canManage(actor.role)) throw new Error("You are not authorized to manage members");
+) =>
+  prisma.$transaction(async (tx) => {
+    const actor = await requireMember(tx, actorId, companyId);
 
-  const member = await prisma.companyMember.findFirst({ where: { id: memberId, companyId } });
-  if (!member) throw new Error("Member not found");
-  if (role === "OWNER" && actor.role !== "OWNER") throw new Error("Only an owner can assign owner role");
-  if (member.role === "OWNER" && role !== "OWNER") {
-    const ownerCount = await prisma.companyMember.count({ where: { companyId, role: "OWNER" } });
-    if (ownerCount <= 1) throw new Error("A company must have at least one owner");
-  }
+    const member = await tx.companyMember.findFirst({ where: { id: memberId, companyId } });
+    if (!member) throw new HttpError(404, "Member not found");
+    if (actor.role !== "OWNER" && member.role !== "RECRUITER")
+      throw new HttpError(403, "Only owners can change this member");
+    if (role !== "RECRUITER" && actor.role !== "OWNER")
+      throw new HttpError(403, "Only owners may assign elevated roles");
+    if (member.role === "OWNER" && role !== "OWNER") {
+      const ownerCount = await tx.companyMember.count({ where: { companyId, role: "OWNER" } });
+      if (ownerCount <= 1) throw new HttpError(409, "A company must have at least one owner");
+    }
 
-  return prisma.companyMember.update({ where: { id: memberId }, data: { role } });
-};
+    return tx.companyMember.update({ where: { id: memberId }, data: { role } });
+  });
 
-export const removeCompanyMemberService = async (actorId: string, companyId: string, memberId: string) => {
-  const actor = await prisma.companyMember.findUnique({ where: { userId_companyId: { userId: actorId, companyId } }, select: { role: true } });
-  if (!actor || !canManage(actor.role)) throw new Error("You are not authorized to manage members");
+export const removeCompanyMemberService = async (actorId: string, companyId: string, memberId: string) =>
+  prisma.$transaction(async (tx) => {
+    const actor = await requireMember(tx, actorId, companyId);
 
-  const member = await prisma.companyMember.findFirst({ where: { id: memberId, companyId } });
-  if (!member) throw new Error("Member not found");
-  if (member.role === "OWNER") {
-    const ownerCount = await prisma.companyMember.count({ where: { companyId, role: "OWNER" } });
-    if (ownerCount <= 1) throw new Error("A company must have at least one owner");
-  }
-  return prisma.companyMember.delete({ where: { id: memberId } });
-};
+    const member = await tx.companyMember.findFirst({ where: { id: memberId, companyId } });
+    if (!member) throw new HttpError(404, "Member not found");
+    if (actor.role !== "OWNER" && member.role !== "RECRUITER")
+      throw new HttpError(403, "Only owners can change this member");
+    if (member.role === "OWNER") {
+      const ownerCount = await tx.companyMember.count({ where: { companyId, role: "OWNER" } });
+      if (ownerCount <= 1) throw new HttpError(409, "A company must have at least one owner");
+    }
+    return tx.companyMember.delete({ where: { id: memberId } });
+  });
 
-export const getManageCompanyMembersService = async (actorId:string, companyId:string) => {
-  const actor = await prisma.companyMember.findUnique({ where:{userId_companyId:{userId:actorId,companyId}}, select:{role:true} });
-  if(!actor || !canManage(actor.role)) throw new Error("You are not authorized to manage members");
-  return prisma.companyMember.findMany({ where:{companyId}, orderBy:{createdAt:"asc"}, select:{id:true,role:true,createdAt:true,user:{select:{id:true,name:true,email:true}}} });
-};
+export const getManageCompanyMembersService = async (actorId: string, companyId: string) =>
+  prisma.$transaction(async (tx) => {
+    await requireMember(tx, actorId, companyId);
+    return tx.companyMember.findMany({
+      where: { companyId },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        role: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+  });

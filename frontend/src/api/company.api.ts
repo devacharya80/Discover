@@ -14,40 +14,35 @@ import type {
 // Company Operations
 // ==========================================
 
-export const createCompany = async (
-  data: CreateCompanyType
-): Promise<ApiResponse<Company>> => {
+export const createCompany = async (data: CreateCompanyType): Promise<ApiResponse<Company>> => {
   const response = await api.post<ApiResponse<Company>>("/company", data);
   return response.data;
 };
 
-export const getCompany = async (
-  companyId: string
-): Promise<ApiResponse<CompanyWithLocations>> => {
-  const response = await api.get<ApiResponse<CompanyWithLocations>>(
-    `/company/${companyId}`
-  );
+export const getCompany = async (companyId: string): Promise<ApiResponse<CompanyWithLocations>> => {
+  const response = await api.get<ApiResponse<CompanyWithLocations>>(`/company/${companyId}`);
   return response.data;
 };
 
-export const getCompanies = async (): Promise<
-  ApiResponse<CompanyWithLocations[]>
-> => {
-  const response = await api.get<ApiResponse<CompanyWithLocations[]>>(
-    "/company"
-  );
+export const getCompanies = async (
+  params: {
+    city: string;
+    search: string;
+    industry: string;
+    page?: number;
+  },
+  signal?: AbortSignal,
+): Promise<ApiResponse<CompanyWithLocations[]>> => {
+  const response = await api.get<ApiResponse<CompanyWithLocations[]>>("/company", { params, signal });
 
   return response.data;
 };
 
 export const updateCompany = async (
   companyId: string,
-  data: UpdateCompanyType
+  data: UpdateCompanyType,
 ): Promise<ApiResponse<Company>> => {
-  const response = await api.patch<ApiResponse<Company>>(
-    `/company/${companyId}`,
-    data
-  );
+  const response = await api.patch<ApiResponse<Company>>(`/company/${companyId}`, data);
   return response.data;
 };
 
@@ -55,44 +50,37 @@ export const updateCompany = async (
 // Company Location Operations
 // ==========================================
 
-export const getCompanyLocations = async (
-  companyId: string
-): Promise<ApiResponse<CompanyLocation[]>> => {
-  const response = await api.get<ApiResponse<CompanyLocation[]>>(
-    `/company/${companyId}/locations`
-  );
+export const getCompanyLocations = async (companyId: string): Promise<ApiResponse<CompanyLocation[]>> => {
+  const response = await api.get<ApiResponse<CompanyLocation[]>>(`/company/${companyId}/locations`);
   return response.data;
 };
 
 export const createCompanyLocation = async (
   companyId: string,
-  data: CreateCompanyLocationType
+  data: CreateCompanyLocationType,
 ): Promise<ApiResponse<CompanyLocation>> => {
-  const response = await api.post<ApiResponse<CompanyLocation>>(
-    `/company/${companyId}/locations`,
-    data
-  );
+  const response = await api.post<ApiResponse<CompanyLocation>>(`/company/${companyId}/locations`, data);
   return response.data;
 };
 
 export const updateCompanyLocation = async (
   companyId: string,
   locationId: string,
-  data: UpdateCompanyLocationType
+  data: UpdateCompanyLocationType,
 ): Promise<ApiResponse<CompanyLocation>> => {
   const response = await api.patch<ApiResponse<CompanyLocation>>(
     `/company/${companyId}/locations/${locationId}`,
-    data
+    data,
   );
   return response.data;
 };
 
 export const deleteCompanyLocation = async (
   companyId: string,
-  locationId: string
+  locationId: string,
 ): Promise<ApiResponse<CompanyLocation>> => {
   const response = await api.delete<ApiResponse<CompanyLocation>>(
-    `/company/${companyId}/locations/${locationId}`
+    `/company/${companyId}/locations/${locationId}`,
   );
   return response.data;
 };

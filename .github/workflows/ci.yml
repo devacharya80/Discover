@@ -9,7 +9,7 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: postgresql://discover:discover@localhost:5432/discover
+      NODE_ENV: test
     defaults:
       run:
         working-directory: backend
@@ -20,10 +20,24 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      - name: Start isolated test database
+        run: |
+          password=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          export POSTGRES_PASSWORD="$password"
+          docker run -d --name discover-ci -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_PASSWORD -e POSTGRES_USER=discover -e POSTGRES_DB=discover_test postgres:17-alpine
+          timeout 60 bash -c 'until docker exec discover-ci pg_isready -h 127.0.0.1 -U discover -d discover_test; do sleep 2; done'
+          echo "DATABASE_URL=postgresql://discover:$password@127.0.0.1:5432/discover_test" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts
       - run: npx prisma generate
       - run: npm run build
       - run: npm test
+      - run: npx prisma migrate deploy
+      - run: npm run test:db
+      - run: npm run seed:demo
+      - run: npm ci && npx playwright install --with-deps chromium && npm run smoke
+        working-directory: frontend
 
   frontend:
     runs-on: ubuntu-latest

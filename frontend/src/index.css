@@ -1,109 +1,273 @@
 @import "tailwindcss";
-
-.discover-popup {
-  width: 280px;
-  padding: 4px;
-  font-family: inherit;
+body {
+  color: #132e43;
+  font-family: Inter, system-ui, sans-serif;
+  overflow-wrap: anywhere;
 }
-
-.discover-popup-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.discover-popup-logo {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  object-fit: cover;
-}
-
-.discover-popup-logo-fallback {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  font-size: 20px;
-  font-weight: 700;
-
-  background: #111827;
-  color: white;
-}
-
-.discover-popup-company {
-  min-width: 0;
-}
-
-.discover-popup-company h3 {
-  margin: 0;
-
-  font-size: 16px;
-  font-weight: 700;
-
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.discover-popup-company span {
-  display: inline-block;
-  margin-top: 3px;
-
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.discover-popup-location {
-  display: flex;
-  gap: 10px;
-
-  padding: 12px 0;
-
-  border-top: 1px solid #e5e7eb;
-}
-
-.discover-popup-location p {
-  margin: 0;
-
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.discover-popup-location span {
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.discover-popup-distance {
-  padding: 10px 0;
-
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.discover-popup-button {
-  width: 100%;
-
-  border: none;
-  border-radius: 10px;
-
-  padding: 10px 14px;
-
-  background: #111827;
-  color: white;
-
-  font-size: 13px;
-  font-weight: 600;
-
+button:not(:disabled),
+select {
   cursor: pointer;
 }
-
-.discover-popup-button:hover {
-  opacity: 0.9;
+button:disabled {
+  opacity: 0.55;
 }
+:focus-visible {
+  outline: 3px solid #1384cf !important;
+  outline-offset: 2px;
+}
+main > header {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  translate: none;
+  height: 64px;
+  border-radius: 0;
+  background: white;
+  box-shadow: 0 1px 7px #16304519;
+  padding-inline: clamp(10px, 3vw, 42px);
+}
+main > header .bg-blue-600 {
+  background: #007564;
+}
+.explore {
+  position: absolute;
+  inset: 64px 0 0;
+  display: grid;
+  grid-template-columns: clamp(345px, 30vw, 440px) 1fr;
+  background: #edf2f4;
+  font-size: 14px;
+}
+.directory,
+.workspace {
+  overflow-y: auto;
+  background: white;
+  padding: 22px;
+}
+.directory {
+  z-index: 1;
+  box-shadow: 5px 0 20px #132e4314;
+}
+.atlas {
+  position: relative;
+  min-width: 0;
+}
+.tabs,
+.resultbar,
+.actions,
+.near,
+.row button,
+.row a,
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.tabs {
+  background: #edf3f5;
+  border-radius: 12px;
+  padding: 4px;
+}
+.tabs button {
+  flex: 1;
+  justify-content: center;
+  padding: 9px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.tabs [aria-pressed="true"],
+.primary,
+.switch {
+  background: #12334b;
+  color: white;
+}
+.directory h1,
+.workspace h1 {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  margin: 20px 0 14px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.fields > :first-child {
+  grid-column: 1/-1;
+}
+.fields input,
+.fields select,
+.workspace input:not([type="checkbox"]),
+.workspace select,
+.workspace textarea {
+  border: 1px solid #ccd8df;
+  border-radius: 9px;
+  padding: 10px;
+  width: 100%;
+  min-width: 0;
+  background: white;
+  font-size: 14px;
+}
+.resultbar {
+  justify-content: space-between;
+  font-size: 13px;
+  margin: 16px 0;
+  color: #475f70;
+}
+.resultbar button,
+.row button,
+.workspace button:not(.primary),
+.workspace a {
+  color: #006c5d;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.row {
+  padding: 16px 0;
+  border-top: 1px solid #dde6ea;
+}
+.row a:not(.provider),
+.row strong,
+.workspace h2 {
+  font-weight: 700;
+  font-size: 16px;
+}
+.row a:hover {
+  text-decoration: underline;
+}
+.row p,
+.workspace p {
+  color: #476173;
+  margin: 5px 0;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.provider {
+  display: inline-flex;
+  color: #006554;
+  font-size: 32px;
+  line-height: 40px;
+  min-width: 116px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.near,
+.notice,
+.preview,
+.switch {
+  position: absolute;
+  box-shadow: 0 4px 18px #132e4326;
+  padding: 11px 15px;
+  border-radius: 12px;
+}
+.near,
+.notice,
+.preview {
+  background: white;
+  left: 16px;
+  top: 16px;
+  font-weight: 600;
+}
+.notice {
+  top: 70px;
+  right: 52px;
+  font-size: 12px;
+}
+.preview {
+  top: auto;
+  bottom: 95px;
+  width: min(330px, 90%);
+  max-height: 45%;
+  overflow: auto;
+}
+.switch {
+  display: none;
+}
+.workspace {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(100%, 540px);
+  z-index: 45;
+  box-shadow: 5px 0 22px #142d4422;
+}
+.workspace form,
+.workspace section {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0;
+}
+.workspace label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.primary {
+  padding: 11px 16px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+aside.h-screen {
+  height: 100dvh;
+}
+@media (max-width: 760px) {
+  .explore {
+    display: block;
+  }
+  .atlas {
+    height: 100%;
+  }
+  .directory {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    padding-bottom: 100px;
+  }
+  .listing .directory {
+    visibility: visible;
+  }
+  .switch {
+    display: block;
+    bottom: 37px;
+    left: 50%;
+    translate: -50%;
+    white-space: nowrap;
+    z-index: 2;
+    font-weight: 600;
+  }
+  main > header > div:first-child {
+    font-size: 14px;
+  }
+  main > header button {
+    padding-inline: 7px;
+  }
+  main > header button > svg {
+    display: none;
+  }
+}
+
+.atlas > .maplibregl-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 360px) {
+  main > header > div:first-child {
+    font-size: 11px;
+    gap: 4px;
+  }
+  main > header {
+    padding-inline: 6px;
+  }
+}
+
+.city-shortcuts{display:flex;gap:8px;margin-top:16px}
+.city-shortcuts button{border:1px solid #b4c9cc;padding:6px 12px;border-radius:20px;color:#135852}
+.city-shortcuts [aria-pressed=true]{background:#006c5d;color:white}
+.row a[href^="/job/"]:not(:first-child){font-size:14px;color:#006c5d}
+
+.city-shortcuts{overflow-x:auto;padding-bottom:6px}
+.city-shortcuts button{flex-shrink:0}
+.office-tools{display:flex;gap:12px;margin-bottom:12px;color:#006655;font-weight:600}

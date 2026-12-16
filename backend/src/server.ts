@@ -1,50 +1,17 @@
-import express from "express";
-import cookieParser from "cookie-parser";
-import cors from "cors";
-import authRouter from "./routes/auth.route.js";
-import meRouter from "./routes/me.route.js";
-import userRouter from "./routes/user.route.js";
-import companyRouter from "./routes/company.route.js";
-import jobsRouter from "./routes/jobs.route.js";
-import applicationRouter from "./routes/application.route.js";
-import savedJobRouter from "./routes/saved-job.route.js";
-import claimRouter from "./routes/claim.route.js";
-import memberRouter from "./routes/member.route.js";
-
-const app = express();
-const PORT = Number(process.env.PORT ?? 5000);
-const frontendOrigin = process.env.FRONTEND_URL ?? "http://localhost:5173";
-
-app.disable("x-powered-by");
-app.use(cors({
-  origin: frontendOrigin,
-  credentials: true,
-  methods: ["GET","POST","PATCH","DELETE","PUT","OPTIONS"],
-  allowedHeaders: ["Content-Type","Authorization"],
-}));
-app.use(express.json({ limit: "1mb" }));
-app.use(cookieParser());
-
-app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "discover-api" }));
-app.use("/api/auth", authRouter);
-app.use("/api/auth", meRouter);
-app.use("/api/user", userRouter);
-app.use("/api/company", companyRouter);
-app.use("/api/jobs", jobsRouter);
-app.use("/api/applications", applicationRouter);
-app.use("/api/saved-jobs", savedJobRouter);
-app.use("/api/claims", claimRouter);
-app.use("/api/members", memberRouter);
-
-app.use((_req, res) => res.status(404).json({ message: "Route not found" }));
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error(err);
-  return res.status(500).json({ message: "Internal server error" });
-});
-
-const server = app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
-const shutdown = () => server.close(() => process.exit(0));
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
-
-export default app;
+import app from "./app.js";
+import prisma from "./lib/prisma.js";
+const port = Number(process.env.PORT ?? 5000);
+const key = process.env.JWT_SECRET;
+if (!key || key.trim().length < 32 || key.startsWith("replace-with"))
+  throw new Error("Set a random JWT_SECRET of at least 32 characters");
+if (!/^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? "")) throw new Error("Set DATABASE_URL");
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
+const server = app.listen(port, () => console.log("Discover API listening on port", port));
+function shutdown() {
+  server.close(async () => {
+    await prisma.$disconnect();
+  });
+  server.closeIdleConnections();
+}
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);

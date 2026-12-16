@@ -11,8 +11,7 @@ import CompanyTab from "./components/CompanyTabs";
 function CompanyDetails() {
   const { companyId } = useParams();
 
-  const [company, setCompany] =
-    useState<CompanyWithLocations | null>(null);
+  const [company, setCompany] = useState<CompanyWithLocations | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -21,6 +20,7 @@ function CompanyDetails() {
   useEffect(() => {
     if (!companyId) return;
 
+    let live = true;
     const fetchCompany = async () => {
       try {
         setLoading(true);
@@ -28,19 +28,20 @@ function CompanyDetails() {
 
         const response = await getCompany(companyId);
 
-        setCompany(response.data);
-      } catch (err) {
-        console.error(err);
+        if (live) setCompany(response.data);
+      } catch {
+        if (!live) return;
 
-        setError(
-          "Unable to load company information."
-        );
+        setError("Unable to load company information.");
       } finally {
-        setLoading(false);
+        if (live) setLoading(false);
       }
     };
 
     fetchCompany();
+    return () => {
+      live = false;
+    };
   }, [companyId]);
 
   return (
@@ -68,25 +69,23 @@ function CompanyDetails() {
     >
       {loading && (
         <div className="flex h-full items-center justify-center">
-          <div className="text-sm text-gray-500">
-            Loading company...
-          </div>
+          <div className="text-sm text-gray-500">Loading company...</div>
         </div>
       )}
 
       {!loading && error && (
         <div className="flex h-full items-center justify-center px-6">
           <p className="text-center text-sm text-red-500">
-            {error}
+            {error} <a href="/">Back to map</a>
           </p>
         </div>
       )}
 
       {!loading && !error && company && (
         <>
-        <CompanyHeader company={company} />
-        <CompanyTab company={company}/>
-        <Outlet />
+          <CompanyHeader company={company} />
+          <CompanyTab company={company} />
+          <Outlet />
         </>
       )}
     </motion.aside>

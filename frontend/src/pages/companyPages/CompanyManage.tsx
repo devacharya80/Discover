@@ -1,13 +1,387 @@
-import { useEffect,useState } from "react";
-import { ArrowLeft,Plus,MapPin,Briefcase,Users,Save } from "lucide-react";
-import { useNavigate,useParams } from "react-router-dom";
-import { getCompany,getCompanyLocations,createCompanyLocation } from "../../api/company.api";
-import { getCompanyJobs,createCompanyJob } from "../../api/job.api";
-import { getCompanyApplications,updateCompanyApplication,type CompanyApplication } from "../../api/company-admin.api";
-import type { CompanyWithLocations,CompanyLocation } from "../../types/company.type";
+import { useState, useEffect, useCallback } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  getCompany,
+  updateCompany,
+  createCompanyLocation,
+  updateCompanyLocation,
+  deleteCompanyLocation,
+} from "../../api/company.api";
+import { managedJobs, createCompanyJob, updateCompanyJob, type CreateJobInput } from "../../api/job.api";
+import {
+  getCompanyApplications,
+  updateCompanyApplication,
+  type CompanyApplication,
+} from "../../api/company-admin.api";
+import type { CompanyWithLocations, CompanyLocation } from "../../types/company.type";
 import type { Job } from "../../types/job.type";
-export default function CompanyManage(){const{companyId}=useParams();const navigate=useNavigate();const[company,setCompany]=useState<CompanyWithLocations|null>(null);const[locations,setLocations]=useState<CompanyLocation[]>([]);const[jobs,setJobs]=useState<Job[]>([]);const[apps,setApps]=useState<CompanyApplication[]>([]);const[tab,setTab]=useState<"overview"|"location"|"job"|"applications">("overview");const[message,setMessage]=useState("");const[location,setLocation]=useState({name:"HQ",address:"",city:"",state:"",country:"INDIA",pincode:"",latitude:"",longitude:"",isPrimary:true});const[job,setJob]=useState({title:"",description:"",type:"FULL_TIME",mode:"REMOTE",experienceLevel:"ENTRYLEVEL",skills:"",locationId:"",salaryMin:"",salaryMax:"",expiresAt:""});useEffect(()=>{if(!companyId)return;getCompany(companyId).then(r=>setCompany(r.data)).catch(()=>setMessage("Unable to load company"));getCompanyLocations(companyId).then(r=>setLocations(r.data)).catch(console.error);getCompanyJobs(companyId,{limit:50}).then(r=>setJobs(r.data)).catch(console.error);getCompanyApplications(companyId).then(setApps).catch(()=>{})},[companyId]);
- if(!companyId)return null;
- const createLocation=async(e:React.FormEvent)=>{e.preventDefault();try{await createCompanyLocation(companyId,{...location,latitude:location.latitude?Number(location.latitude):null,longitude:location.longitude?Number(location.longitude):null});setMessage("Location created.");setLocations((await getCompanyLocations(companyId)).data);setTab("overview")}catch(e:any){setMessage(e?.response?.data?.message??"Unable to create location")}};
- const createJob=async(e:React.FormEvent)=>{e.preventDefault();try{await createCompanyJob(companyId,{title:job.title,description:job.description,type:job.type as any,mode:job.mode as any,experienceLevel:job.experienceLevel as any,skills:job.skills.split(",").map(s=>s.trim()).filter(Boolean),locationId:job.locationId||null,salaryMin:job.salaryMin?Number(job.salaryMin):undefined,salaryMax:job.salaryMax?Number(job.salaryMax):undefined,expiresAt:job.expiresAt||undefined});setMessage("Job published.");setJobs((await getCompanyJobs(companyId,{limit:50})).data);setTab("overview")}catch(e:any){setMessage(e?.response?.data?.message??"Unable to create job")}};
- return <aside className="fixed left-0 top-0 z-50 h-screen w-full max-w-[560px] overflow-y-auto bg-white shadow-2xl"><div className="sticky top-0 z-10 flex items-center gap-3 border-b bg-white p-4"><button onClick={()=>navigate("/company/"+companyId)} className="rounded-full p-2 hover:bg-gray-100"><ArrowLeft size={20}/></button><div><h1 className="font-bold">{company?.name??"Company management"}</h1><p className="text-xs text-gray-500">Owner / recruiter workspace</p></div></div><div className="flex gap-1 overflow-x-auto border-b p-2">{[["overview","Overview"],["location","Locations"],["job","Post job"],["applications","Applications"]].map(([v,l])=><button key={v} onClick={()=>setTab(v as typeof tab)} className={"rounded-lg px-3 py-2 text-xs font-semibold "+(tab===v?"bg-gray-900 text-white":"hover:bg-gray-100")}>{l}</button>)}</div>{message&&<p className="mx-5 mt-4 rounded-xl bg-gray-50 p-3 text-sm text-gray-600">{message}</p>}{tab==="overview"&&<div className="p-5 space-y-4"><div className="rounded-2xl border p-4"><p className="text-xs text-gray-400">Company</p><p className="mt-1 font-semibold">{company?.name}</p><p className="mt-1 text-sm text-gray-500">{company?.industry}</p></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl border p-4"><MapPin size={18}/><p className="mt-2 text-xl font-bold">{locations.length}</p><p className="text-xs text-gray-500">Locations</p></div><div className="rounded-xl border p-4"><Briefcase size={18}/><p className="mt-2 text-xl font-bold">{jobs.length}</p><p className="text-xs text-gray-500">Active jobs</p></div></div><div className="grid grid-cols-2 gap-2"><button onClick={()=>setTab("job")} className="flex items-center justify-center gap-2 rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white"><Plus size={16}/>Post a job</button><button onClick={()=>navigate("/company/"+companyId+"/manage/team")} className="flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold"><Users size={16}/>Team</button></div></div>}{tab==="location"&&<form onSubmit={createLocation} className="p-5 space-y-3">{["name","address","city","state","country","pincode","latitude","longitude"].map(k=><input key={k} required={["name","address","city","state","country","pincode"].includes(k)} value={String((location as any)[k])} onChange={e=>setLocation(x=>({...x,[k]:e.target.value}))} placeholder={k} className="w-full rounded-xl border px-3 py-2.5 text-sm"/>)}<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={location.isPrimary} onChange={e=>setLocation(x=>({...x,isPrimary:e.target.checked}))}/>Primary location</label><button className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"><Save size={15} className="mr-2 inline"/>Save location</button></form>}{tab==="job"&&<form onSubmit={createJob} className="p-5 space-y-3"><input required value={job.title} onChange={e=>setJob(x=>({...x,title:e.target.value}))} placeholder="Job title" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><textarea required minLength={10} value={job.description} onChange={e=>setJob(x=>({...x,description:e.target.value}))} placeholder="Job description" className="h-32 w-full rounded-xl border px-3 py-2.5 text-sm"/><div className="grid grid-cols-2 gap-2"><select value={job.type} onChange={e=>setJob(x=>({...x,type:e.target.value}))} className="rounded-xl border px-3 py-2.5 text-sm"><option>FULL_TIME</option><option>INTERNSHIP</option><option>PART_TIME</option><option>CONTRACT</option><option>FREELANCE</option></select><select value={job.mode} onChange={e=>setJob(x=>({...x,mode:e.target.value}))} className="rounded-xl border px-3 py-2.5 text-sm"><option>REMOTE</option><option>HYBRID</option><option>ON_SITE</option></select></div><select value={job.experienceLevel} onChange={e=>setJob(x=>({...x,experienceLevel:e.target.value}))} className="w-full rounded-xl border px-3 py-2.5 text-sm"><option>ENTRYLEVEL</option><option>JUNIOR</option><option>MID_LEVEL</option><option>SENIOR</option><option>LEAD</option><option>EXECUTIVE</option></select><select value={job.locationId} onChange={e=>setJob(x=>({...x,locationId:e.target.value}))} className="w-full rounded-xl border px-3 py-2.5 text-sm"><option value="">No company location</option>{locations.map(l=><option key={l.id} value={l.id}>{l.name} — {l.city}</option>)}</select><input required placeholder="Skills, comma separated" value={job.skills} onChange={e=>setJob(x=>({...x,skills:e.target.value}))} className="w-full rounded-xl border px-3 py-2.5 text-sm"/><div className="grid grid-cols-2 gap-2"><input type="number" min="0" placeholder="Min salary" value={job.salaryMin} onChange={e=>setJob(x=>({...x,salaryMin:e.target.value}))} className="rounded-xl border px-3 py-2.5 text-sm"/><input type="number" min="0" placeholder="Max salary" value={job.salaryMax} onChange={e=>setJob(x=>({...x,salaryMax:e.target.value}))} className="rounded-xl border px-3 py-2.5 text-sm"/></div><input type="date" value={job.expiresAt} onChange={e=>setJob(x=>({...x,expiresAt:e.target.value?new Date(e.target.value+"T23:59:59").toISOString():""}))} className="w-full rounded-xl border px-3 py-2.5 text-sm"/><button className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"><Save size={15} className="mr-2 inline"/>Publish job</button></form>}{tab==="applications"&&<div className="p-5 space-y-3">{!apps.length?<p className="text-sm text-gray-500">No applications yet.</p>:apps.map(a=><div key={a.id} className="rounded-xl border p-4"><div className="flex items-start justify-between"><div><p className="font-semibold">{a.user.name}</p><p className="text-xs text-gray-500">{a.user.email} · {a.job.title}</p></div><select value={a.status} onChange={async e=>{const status=e.target.value as CompanyApplication["status"];await updateCompanyApplication(companyId,a.id,status);setApps(x=>x.map(i=>i.id===a.id?{...i,status}:i))}} className="rounded-lg border px-2 py-1 text-xs"><option>APPLIED</option><option>REVIEWING</option><option>SHORTLISTED</option><option>REJECTED</option><option>HIRED</option><option>WITHDRAWN</option></select></div></div>)}</div>}</aside>}
+import { useGlobalContext } from "../../context/GlobalContext";
+const next: Record<string, string[]> = {
+  APPLIED: ["REVIEWING", "REJECTED"],
+  REVIEWING: ["SHORTLISTED", "REJECTED"],
+  SHORTLISTED: ["HIRED", "REJECTED"],
+};
+const choices = {
+  type: ["FULL_TIME", "PART_TIME", "FREELANCE", "INTERNSHIP", "CONTRACT"],
+  mode: ["REMOTE", "ON_SITE", "HYBRID"],
+  experienceLevel: ["ENTRYLEVEL", "JUNIOR", "MID_LEVEL", "SENIOR", "LEAD", "EXECUTIVE"],
+};
+export default function CompanyManage() {
+  const { companyId: id = "" } = useParams();
+  return <Manage key={id} id={id} />;
+}
+function Manage({ id }: { id: string }) {
+  const { user } = useGlobalContext();
+  const role = user?.companyMembers?.find((m) => m.company.id === id)?.role;
+  const admin = role === "OWNER" || role === "ADMIN";
+  const [company, setCompany] = useState<CompanyWithLocations>();
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [apps, setApps] = useState<CompanyApplication[]>([]);
+  const [tab, open] = useState("Jobs");
+  const [office, editOffice] = useState<CompanyLocation>();
+  const [job, editJob] = useState<Job>();
+  const [message, say] = useState("");
+  const [busy, disable] = useState(false);
+  const [page, setPage] = useState(1);
+  const load = useCallback(async () => {
+    const [c, j, a] = await Promise.all([
+      getCompany(id),
+      managedJobs(id, page),
+      getCompanyApplications(id),
+    ]);
+    setCompany(c.data);
+    setJobs(j);
+    setApps(a);
+  }, [id, page]);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => {
+        if (live) return load();
+      })
+      .catch((e) => say(e.message));
+    return () => {
+      live = false;
+    };
+  }, [load]);
+  async function run(action: () => Promise<unknown>, dest = tab) {
+    disable(true);
+    say("");
+    try {
+      await action();
+      await load();
+      editOffice(undefined);
+      editJob(undefined);
+      open(dest);
+      say("Changes saved.");
+    } catch (e) {
+      say((e as Error).message);
+    } finally {
+      disable(false);
+    }
+  }
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const field = (key: string) => String(data.get(key) ?? "").trim();
+    const num = (key: string) => (field(key) ? Number(field(key)) : null);
+    if (tab === "Profile")
+      return run(() =>
+        updateCompany(id, {
+          name: field("name"),
+          industry: field("industry"),
+          description: field("description"),
+          website: field("website") || null,
+          logoUrl: field("logoUrl") || null,
+        }),
+      );
+    if (tab === "Locations") {
+      const payload = {
+        name: field("name"),
+        address: field("address"),
+        city: field("city"),
+        state: field("state"),
+        country: field("country"),
+        pincode: field("pincode"),
+        latitude: num("latitude"),
+        longitude: num("longitude"),
+        isPrimary: !!office?.isPrimary || data.has("primary"),
+      };
+      return run(() =>
+        office ? updateCompanyLocation(id, office.id, payload) : createCompanyLocation(id, payload),
+      );
+    }
+    const payload = {
+      title: field("title"),
+      description: field("description"),
+      locationId: field("locationId") || null,
+      type: field("type") as CreateJobInput["type"],
+      mode: field("mode") as CreateJobInput["mode"],
+      experienceLevel: field("experienceLevel") as CreateJobInput["experienceLevel"],
+      salaryMin: num("salaryMin"),
+      salaryMax: num("salaryMax"),
+      skills: field("skills")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      expiresAt: field("expiresAt") ? new Date(field("expiresAt") + "T23:59:59").toISOString() : null,
+    };
+    return run(
+      () =>
+        job
+          ? updateCompanyJob(id, job.id, payload)
+          : createCompanyJob(id, { ...payload, status: field("status") === "DRAFT" ? "DRAFT" : "ACTIVE" }),
+      "Jobs",
+    );
+  }
+  return (
+    <aside className="workspace">
+      <Link to={"/company/" + id}>&larr; Company page</Link>
+      <h1>{company?.name ?? "Manage company"}</h1>
+      {message && <p role="status">{message}</p>}
+      {!company ? (
+        message ? (
+          <button onClick={() => load().catch((e) => say(e.message))}>Retry</button>
+        ) : (
+          <p>Loading...</p>
+        )
+      ) : (
+        <fieldset disabled={busy}>
+          <nav className="actions">
+            {["Jobs", "Post job", "Applications", ...(admin ? ["Locations", "Profile"] : [])].map((t) => (
+              <button
+                key={t}
+                className={tab === t ? "primary" : ""}
+                onClick={() => {
+                  editJob(undefined);
+                  editOffice(undefined);
+                  say("");
+                  open(t);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+            {admin && <Link to="team">Team</Link>}
+          </nav>
+          {tab === "Jobs" && (
+            <section>
+              {!jobs.length && <p>No platform jobs on this page.</p>}
+              {jobs.map((j) => (
+                <article className="row" key={j.id}>
+                  <strong>{j.title}</strong>
+                  <p>
+                    {j.status} / {j.location?.city || j.mode}{" "}
+                    {j.expiresAt && " / Expires " + new Date(j.expiresAt).toLocaleDateString()}
+                  </p>
+                  <div className="actions">
+                    <button
+                      onClick={() => {
+                        editJob(j);
+                        open("Post job");
+                      }}
+                    >
+                      Edit
+                    </button>
+                    {(["ACTIVE", "PAUSED", "CLOSED"] as const)
+                      .filter((v) => v !== j.status)
+                      .map((status) => (
+                        <button
+                          key={status}
+                          onClick={() => run(() => updateCompanyJob(id, j.id, { status }))}
+                        >
+                          {{ ACTIVE: "Publish", PAUSED: "Pause", CLOSED: "Close" }[status]}
+                        </button>
+                      ))}
+                  </div>
+                </article>
+              ))}
+              <div className="actions">
+                <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                  Previous
+                </button>
+                {page}
+                <button disabled={jobs.length < 25} onClick={() => setPage(page + 1)}>
+                  Next
+                </button>
+              </div>
+            </section>
+          )}
+          {tab === "Post job" && (
+            <form onSubmit={submit}>
+              <label>
+                Job title
+                <input name="title" required defaultValue={job?.title} />
+              </label>
+              <label>
+                Description
+                <textarea name="description" required minLength={10} defaultValue={job?.description} />
+              </label>
+              {Object.entries(choices).map(([k, values]) => (
+                <label key={k}>
+                  {k}
+                  <select name={k} defaultValue={job?.[k as keyof typeof choices]}>
+                    {values.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <label>
+                Office
+                <select name="locationId" defaultValue={job?.location?.id}>
+                  <option value="">No office</option>
+                  {company.companyLocations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} / {l.city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Skills, comma separated
+                <input name="skills" required defaultValue={job?.skills.join(", ")} />
+              </label>
+              {(["salaryMin", "salaryMax"] as const).map((k) => (
+                <label key={k}>
+                  {k}
+                  <input name={k} type="number" min="0" defaultValue={job?.[k] ?? ""} />
+                </label>
+              ))}
+              <label>
+                Expires at end of day
+                <input
+                  type="date"
+                  name="expiresAt"
+                  defaultValue={job?.expiresAt ? new Date(job.expiresAt).toLocaleDateString("sv-SE") : ""}
+                />
+              </label>
+              {!job && (
+                <label>
+                  Status
+                  <select name="status">
+                    <option>DRAFT</option>
+                    <option>ACTIVE</option>
+                  </select>
+                </label>
+              )}
+              <button className="primary">Save job</button>
+            </form>
+          )}
+          {tab === "Locations" && (
+            <>
+              {company.companyLocations.map((l) => (
+                <article key={l.id} className="row">
+                  <strong>
+                    {l.name} / {l.city}
+                  </strong>
+                  <div className="actions">
+                    <button onClick={() => editOffice(l)}>Edit</button>
+                    {l.isPrimary ? (
+                      "Primary"
+                    ) : (
+                      <button
+                        onClick={() => run(() => updateCompanyLocation(id, l.id, { isPrimary: true }))}
+                      >
+                        Make primary
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        if (confirm("Delete this location?")) run(() => deleteCompanyLocation(id, l.id));
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+              <form
+                key={office?.id ?? company.updatedAt.toString() + company.companyLocations.length}
+                onSubmit={submit}
+              >
+                <h2>{office ? "Edit" : "Add"} location</h2>
+                {(
+                  [
+                    "name",
+                    "address",
+                    "city",
+                    "state",
+                    "country",
+                    "pincode",
+                    "latitude",
+                    "longitude",
+                  ] as const
+                ).map((k) => (
+                  <label key={k}>
+                    {k}
+                    <input
+                      name={k}
+                      required={!["latitude", "longitude"].includes(k)}
+                      type={["latitude", "longitude"].includes(k) ? "number" : "text"}
+                      step="any"
+                      defaultValue={office?.[k] ?? (k === "country" ? "INDIA" : "")}
+                    />
+                  </label>
+                ))}
+                {!office?.isPrimary && (
+                  <label>
+                    <input name="primary" type="checkbox" /> Primary location
+                  </label>
+                )}
+                <button className="primary">Save location</button>
+                {office && (
+                  <button type="button" onClick={() => editOffice(undefined)}>
+                    Cancel
+                  </button>
+                )}
+              </form>
+            </>
+          )}
+          {tab === "Profile" && (
+            <form onSubmit={submit}>
+              {(["name", "industry", "website", "logoUrl"] as const).map((k) => (
+                <label key={k}>
+                  {k}
+                  <input name={k} defaultValue={company[k] ?? ""} />
+                </label>
+              ))}
+              <label>
+                Description
+                <textarea name="description" defaultValue={company.description} />
+              </label>
+              <button className="primary">Save profile</button>
+            </form>
+          )}
+          {tab === "Applications" && (
+            <section>
+              {!apps.length && <p>No applications yet.</p>}
+              {apps.map((a) => (
+                <article className="row" key={a.id}>
+                  <strong>
+                    {a.user.name} / {a.job.title}
+                  </strong>
+                  <p>
+                    {a.user.email} / {a.status}
+                  </p>
+                  <div className="actions">
+                    {next[a.status]?.map((v) => (
+                      <button
+                        key={v}
+                        onClick={() =>
+                          run(() => updateCompanyApplication(id, a.id, v as CompanyApplication["status"]))
+                        }
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
+        </fieldset>
+      )}
+    </aside>
+  );
+}

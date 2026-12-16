@@ -6,7 +6,7 @@ export interface AdzunaJob {
   redirect_url: string;
   company: { display_name: string };
   location: { display_name: string; area: string[] };
-  category: { label: string; tag: string };
+  category?: { label: string; tag: string };
   salary_min?: number;
   salary_max?: number;
   salary_is_predicted?: number | string;
@@ -17,6 +17,6 @@ export interface AdzunaJob {
 }
 
 export interface AdzunaSearchResponse {
-  results: AdzunaJob[];
+  results: unknown[];
   count: number;
 }

@@ -1,14 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Compass,
-  HelpCircle,
-  Loader2,
-  MapPin,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Compass, HelpCircle, Loader2, MapPin } from "lucide-react";
 
 import type { UserLocationType } from "../../types/user.type";
 
@@ -33,9 +25,7 @@ function UserLocationRegister({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
-  const handleLocationRegisterInputs = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleLocationRegisterInputs = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     onLocationChange({
       ...locationData,
@@ -53,47 +43,19 @@ function UserLocationRegister({
     setGeoError(null);
 
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-          );
-          const data = await res.json();
-          const addr = data.address || {};
-
-          onLocationChange({
-            address:
-              addr.road ||
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.city_district ||
-              "",
-            city: addr.city || addr.town || addr.village || addr.county || "",
-            state: addr.state || "",
-            country: addr.country || "India",
-            pincode: addr.postcode || "",
-            latitude,
-            longitude,
-          });
-        } catch {
-          // Fallback to storing raw coordinates if reverse-geocoding fails
-          onLocationChange({
-            ...locationData,
-            latitude,
-            longitude,
-          });
-          setGeoError("Unable to fetch street address. Coords saved; please fill address manually.");
-        } finally {
-          setLocating(false);
-        }
+      (pos) => {
+        onLocationChange({
+          ...locationData,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        });
+        setLocating(false);
       },
       (err) => {
         setGeoError(err.message || "Location permission denied or unavailable");
         setLocating(false);
       },
-      { timeout: 10000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true },
     );
   };
 
@@ -136,11 +98,7 @@ function UserLocationRegister({
             disabled={locating || loading}
             className="flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-semibold text-blue-600 shadow-sm transition-colors hover:bg-blue-100 disabled:opacity-50"
           >
-            {locating ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Compass size={14} />
-            )}
+            {locating ? <Loader2 size={14} className="animate-spin" /> : <Compass size={14} />}
             <span>{locating ? "Locating..." : "Locate Me"}</span>
           </motion.button>
         </div>
@@ -149,11 +107,9 @@ function UserLocationRegister({
           <div className="mb-2 flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
             <MapPin size={20} />
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
-            Where are you?
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Where are you?</h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-500">
-            Add your location to discover companies near you.
+            Enter your address manually. Locate Me also attaches coordinates to your profile.
           </p>
         </div>
 
@@ -271,19 +227,19 @@ function UserLocationRegister({
                   <HelpCircle size={22} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-gray-900">
-                    Confirm Address
-                  </h3>
-                  <p className="text-xs text-gray-500">
-                    Permanent Address Verification
-                  </p>
+                  <h3 className="text-base font-bold text-gray-900">Confirm Address</h3>
+                  <p className="text-xs text-gray-500">Review profile location</p>
                 </div>
               </div>
 
               <div className="mt-4 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 border border-gray-100 space-y-1">
                 <p className="font-semibold text-gray-800">Selected details:</p>
-                <p className="truncate">{locationData.address}, {locationData.city}</p>
-                <p>{locationData.state}, {locationData.pincode}</p>
+                <p className="truncate">
+                  {locationData.address}, {locationData.city}
+                </p>
+                <p>
+                  {locationData.state}, {locationData.pincode}
+                </p>
                 {locationData.latitude != null && locationData.longitude != null && (
                   <p className="text-gray-400">
                     Coords: {locationData.latitude.toFixed(4)}, {locationData.longitude.toFixed(4)}
@@ -292,7 +248,8 @@ function UserLocationRegister({
               </div>
 
               <p className="mt-3 text-sm text-gray-600">
-                Is this your <strong>permanent address</strong>? We will create your location record only if you confirm.
+                Is this your <strong>preferred address</strong>? We will create your location record only if
+                you confirm.
               </p>
 
               <div className="mt-6 flex items-center justify-end gap-3">
@@ -341,10 +298,7 @@ function LocationInput({
 }: LocationInputProps) {
   return (
     <div>
-      <label
-        htmlFor={id}
-        className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700"
-      >
+      <label htmlFor={id} className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700">
         {label}
       </label>
       <input

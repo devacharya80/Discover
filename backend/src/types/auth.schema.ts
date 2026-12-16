@@ -10,20 +10,34 @@ const locationSchema = z.object({
   pincode: z.string().trim().min(3).max(12),
 });
 
-export const registerSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(8, "Password must be at least 8 characters").max(128),
-  confirmPassword: z.string().min(8).max(128),
-  location: locationSchema.optional(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords do not match",
-  path: ["confirmPassword"],
-});
+export const registerSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    email: z.string().trim().toLowerCase().email(),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters")
+      .max(128)
+      .refine((v) => Buffer.byteLength(v) <= 72, "Use at most 72 password bytes"),
+    confirmPassword: z
+      .string()
+      .min(8)
+      .max(128)
+      .refine((v) => Buffer.byteLength(v) <= 72, "Use at most 72 password bytes"),
+    location: locationSchema.optional(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(6).max(128),
+  password: z
+    .string()
+    .min(6)
+    .max(128)
+    .refine((v) => Buffer.byteLength(v) <= 72, "Use at most 72 password bytes"),
 });
 
 export type RegisterType = z.infer<typeof registerSchema>;
@@ -35,10 +49,12 @@ export interface AuthResponse {
   token: string;
 }
 
-export const updateProfileSchema = z.object({
-  name: z.string().trim().min(2).max(80).optional(),
-  location: locationSchema.partial().optional(),
-}).refine((data) => data.name !== undefined || data.location !== undefined, {
-  message: "At least one field must be provided",
-});
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).optional(),
+    location: locationSchema.partial().optional(),
+  })
+  .refine((data) => data.name !== undefined || data.location !== undefined, {
+    message: "At least one field must be provided",
+  });
 export type UpdateProfileType = z.infer<typeof updateProfileSchema>;

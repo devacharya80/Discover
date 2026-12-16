@@ -1,236 +1,54 @@
-# DISCOVER
+# Discover
 
-Discover is a location-first company and job discovery platform for students, freshers, and software engineers.
+Explore companies on a MapLibre map or search the same records by city, industry and name. Open a profile to see offices, jobs and public team names. Job seekers can save jobs, apply on Discover and withdraw eligible applications. Adzuna ads link out to the provider. Discover does not record a submission on another site.
 
-It combines a MapLibre company map with verified company profiles, active jobs, applications, saved jobs, company claiming, recruiter/company management, and external job ingestion through Adzuna.
+React 19, Vite, Tailwind and Axios talk to Express 5, Zod and Prisma 7 on PostgreSQL. Use Node 24 and npm. Local development needs no external API keys.
 
-## Stack
+## Run locally with Docker Desktop
 
-- Frontend: React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL
-- Backend: Node.js, Express 5, TypeScript, Zod
-- Database: PostgreSQL + Prisma 7
-- Authentication: JWT in an HTTP-only cookie
-- External jobs: Adzuna
-- CI: GitHub Actions
-- Local full stack: Docker Compose
+Use a new Compose project for an isolated first run. PowerShell from the repository root:
 
-## Product capabilities
+~~~powershell
+$env:POSTGRES_PASSWORD = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(48).toString('hex')"
+docker compose -p discoverlocal up --build -d --wait
+docker compose -p discoverlocal ps
+Invoke-RestMethod http://localhost:5000/api/ready
+~~~
 
-### Users
-- Register/login/logout
-- Secure HTTP-only session cookie
-- Profile and location editing
-- Protected profile routes
-- Application tracking and withdrawal
-- Saved jobs
-- Account settings
-- Company creation
+Open [Discover](http://localhost:5173). Use localhost consistently. Ports 5173, 5000 and 5432 must be free. The local stack uses a persistent PostgreSQL volume, starts migrations automatically, then starts Nginx after API readiness. Stop with **docker compose -p discoverlocal stop**. Generate the database password only on first setup. Keep POSTGRES_PASSWORD and JWT_SECRET in the ignored root .env for future runs. For existing volumes supply the original database password. Use URL-safe values. Keep the signing key stable between runs to preserve sessions. Local Compose credentials and HTTP settings are for development only.
 
-### Company discovery
-- Interactive MapLibre map
-- Browser geolocation
-- Company markers with distance
-- Company/city/industry search
-- Company profiles
-- About, jobs, and people tabs
-- Verification badge
-- Company claim workflow
+A fresh database starts empty. Register, skip location if desired, then choose Profile, Create a company, Locations and Post job. Give the office valid coordinates to appear on the map. Set the job status to ACTIVE to publish. See [Testing](docs/TESTING.md) for isolated demo data.
 
-### Jobs
-- Global active-job discovery
-- Search, type, mode, experience and city filters
-- Pagination and sorting
-- Job details
-- Platform applications
-- External application links
-- Save/unsave
-- Job expiration
-- Recruiter/company job creation and management
-- Application status management
+## Run from source
 
-### Company management
-- Create a company
-- Manage company locations and primary location
-- Publish jobs
-- Manage applications
-- Company members and roles
-- Claim review and verification workflow
+Use a new local PostgreSQL database or review [migration precautions](docs/DEPLOYMENT.md) first. Copy backend/.env.example to backend/.env only if absent. Supply DATABASE_URL and an independently generated JWT_SECRET of at least 32 random characters. Keep credentials outside Git. The backend loads its environment from its working directory.
 
-### External job ingestion
-- Adzuna provider
-- Normalization
-- Validation
-- Deduplication
-- Company resolution
-- External location preservation
-- Re-fetch updates for exact external matches
-- Direct application link
-- Adzuna attribution in the UI
-
-## Local setup
-
-### 1. Backend
-
-```bash
+~~~powershell
 cd backend
-npm install
-```
+npm.cmd ci
+npx.cmd prisma generate
+npx.cmd prisma migrate deploy
+npm.cmd run dev
+~~~
 
-Create `.env` from `.env.example`.
+In another terminal:
 
-Then generate Prisma Client and apply migrations:
-
-```bash
-npx prisma generate
-npx prisma migrate deploy
-```
-
-For development:
-
-```bash
-npm run dev
-```
-
-For a production build:
-
-```bash
-npm run build
-npm start
-```
-
-The API runs on `http://localhost:5000` by default.
-
-### 2. Frontend
-
-```bash
+~~~powershell
 cd frontend
-npm install
-```
+npm.cmd ci
+npm.cmd run dev
+~~~
 
-Create `.env` from `.env.example` if the API is not running at the default URL.
+Frontend defaults to http://localhost:5000/api. For overrides see frontend/.env.example. The session endpoint is GET /api/auth/me. The UI restores the full account using GET /api/user/profile. For a built API run npm.cmd run build then npm.cmd start inside backend.
 
-Start development:
+## Operations
 
-```bash
-npm run dev
-```
+- [Architecture and roles](docs/ARCHITECTURE.md)
+- [API routes and payloads](docs/API.md)
+- [Adzuna, maps and credential recovery](docs/EXTERNAL_INTEGRATIONS.md)
+- [QA and seed instructions](docs/TESTING.md)
+- [Deployment checklist](docs/DEPLOYMENT.md)
+- [Baseline audit](docs/COMPLETION_AUDIT.md) and [review results](docs/FINAL_REVIEW.md)
 
-The frontend runs on `http://localhost:5173`.
-
-## Docker
-
-From the repository root:
-
-```bash
-docker compose up --build
-```
-
-This starts PostgreSQL, applies Prisma migrations automatically, and starts the backend and frontend.
-
-Before using Docker outside local development, replace the example JWT secret and database credentials.
-
-## Adzuna ingestion
-
-Set:
-
-```text
-ADZUNA_APP_ID=...
-ADZUNA_APP_KEY=...
-```
-
-Then an administrator can run:
-
-```bash
-npm run ingest:adzuna
-```
-
-The API endpoint is:
-
-```text
-POST /api/jobs/ingest/adzuna
-```
-
-It requires an authenticated ADMIN user.
-
-## Important API groups
-
-### Authentication
-
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `POST /api/auth/logout`
-- `GET /api/auth/me`
-
-### Users
-
-- `GET /api/user/profile`
-- `PATCH /api/user/profile`
-
-### Companies
-
-- `GET /api/company`
-- `GET /api/company/:id`
-- `POST /api/company`
-- `PATCH /api/company/:id`
-- `GET /api/company/:companyId/locations`
-- `POST /api/company/:companyId/locations`
-- `PATCH /api/company/:companyId/locations/:locationId`
-- `DELETE /api/company/:companyId/locations/:locationId`
-
-### Jobs
-
-- `GET /api/jobs`
-- `GET /api/jobs/:jobId`
-- `POST /api/jobs/:jobId/apply`
-- `POST /api/jobs/:jobId/save`
-- `DELETE /api/jobs/:jobId/save`
-- `POST /api/company/:companyId/jobs`
-- `GET /api/company/:companyId/jobs`
-- `GET /api/company/:companyId/job/:jobId`
-- `PATCH /api/company/:companyId/job/:jobId`
-
-### Applications
-
-- `GET /api/applications/user/applications`
-- `PATCH /api/applications/user/applications/:applicationId/withdraw`
-- `GET /api/applications/companies/:companyId/applications`
-- `PATCH /api/applications/companies/:companyId/applications/:applicationId`
-
-### Saved jobs
-
-- `GET /api/saved-jobs`
-- `GET /api/saved-jobs/ids`
-- `POST /api/saved-jobs/:jobId`
-- `DELETE /api/saved-jobs/:jobId`
-
-### Claims and members
-
-- `POST /api/claims/companies/:companyId`
-- `GET /api/claims/user`
-- `GET /api/claims/companies/:companyId`
-- `PATCH /api/claims/:claimId`
-- `GET /api/members/companies/:companyId`
-- `POST /api/members/companies/:companyId`
-- `PATCH /api/members/companies/:companyId/:memberId`
-- `DELETE /api/members/companies/:companyId/:memberId`
-
-## Verification
-
-CI runs:
-
-- Backend TypeScript build
-- Prisma Client generation
-- Backend tests
-- Frontend TypeScript/Vite build
-- Frontend ESLint
-
-Run locally:
-
-```bash
-cd backend && npm run build && npm test
-cd ../frontend && npm run build && npm run lint
-```
-
-## Repository
-
-GitHub: https://github.com/devacharya80/Discover
+No production deployment is included. Read the review limitations before using real data.

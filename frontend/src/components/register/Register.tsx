@@ -63,8 +63,7 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
       await register(registerData);
       onClose();
     } catch (err: any) {
-      console.error("Registration failed:", err);
-      setError(err?.response?.data?.message ?? "Registration failed. Please try again.");
+      setError(err.message ?? "Registration failed. Please try again.");
     }
   };
 
@@ -76,14 +75,12 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
       });
       onClose();
     } catch (err: any) {
-      console.error("Registration failed:", err);
-      setError(err?.response?.data?.message ?? "Registration failed. Please try again.");
+      setError(err.message ?? "Registration failed. Please try again.");
     }
   };
 
   const isPasswordMismatch =
-    Boolean(registerData.confirmPassword) &&
-    registerData.password !== registerData.confirmPassword;
+    Boolean(registerData.confirmPassword) && registerData.password !== registerData.confirmPassword;
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-md overflow-y-auto">
@@ -96,6 +93,7 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
       >
         <button
           type="button"
+          aria-label="Close"
           onClick={onClose}
           className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
         >
@@ -132,17 +130,11 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
               )}
 
               <div>
-                <label
-                  htmlFor="name"
-                  className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700"
-                >
+                <label htmlFor="name" className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700">
                   Name
                 </label>
                 <div className="relative">
-                  <User
-                    size={18}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                  />
+                  <User size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="text"
                     name="name"
@@ -164,10 +156,7 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
                   Email
                 </label>
                 <div className="relative">
-                  <Mail
-                    size={18}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                  />
+                  <Mail size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="email"
                     name="email"
@@ -199,9 +188,7 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
               />
 
               {isPasswordMismatch && (
-                <p className="text-xs text-red-500 font-medium">
-                  Passwords do not match.
-                </p>
+                <p className="text-xs text-red-500 font-medium">Passwords do not match.</p>
               )}
 
               <motion.button
@@ -220,12 +207,13 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
 
               <p className="pt-2 text-center text-xs sm:text-sm text-gray-500">
                 Already have an account?{" "}
-                <span
+                <button
+                  type="button"
                   onClick={onSwitchToLogin}
                   className="cursor-pointer font-semibold text-blue-600 hover:text-blue-700"
                 >
                   Login
-                </span>
+                </button>
               </p>
             </motion.form>
           )}
@@ -236,6 +224,11 @@ function Register({ onClose, onSwitchToLogin }: RegisterProps) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.35, ease: "easeOut" }}
             >
+              {error && (
+                <p role="alert" className="text-red-700">
+                  {error}
+                </p>
+              )}
               <UserLocationRegister
                 locationData={
                   registerData.location ?? {
@@ -271,29 +264,16 @@ interface PasswordInputProps {
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-function PasswordInput({
-  label,
-  name,
-  id,
-  value,
-  hasError = false,
-  onChange,
-}: PasswordInputProps) {
+function PasswordInput({ label, name, id, value, hasError = false, onChange }: PasswordInputProps) {
   const [showPassword, setShowPassword] = useState(false);
 
   return (
     <div>
-      <label
-        htmlFor={id}
-        className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700"
-      >
+      <label htmlFor={id} className="mb-1.5 block text-xs sm:text-sm font-medium text-gray-700">
         {label}
       </label>
       <div className="relative">
-        <Lock
-          size={18}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-        />
+        <Lock size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type={showPassword ? "text" : "password"}
           name={name}
@@ -310,6 +290,7 @@ function PasswordInput({
         />
         <button
           type="button"
+          aria-label="Toggle password visibility"
           onClick={() => setShowPassword((prev) => !prev)}
           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-700"
         >

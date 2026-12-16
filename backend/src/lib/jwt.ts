@@ -1,3 +1,4 @@
+import "dotenv/config";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "jsonwebtoken";
 
@@ -21,6 +22,8 @@ export const verifyToken = (token: string): TokenPayload => {
     throw new Error("JWT_SECRET is not configured");
   }
 
-  const decoded = jwt.verify(token, JWT_SECRET);
+  const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+  if (typeof decoded === "string" || typeof decoded.userId !== "string" || !decoded.exp)
+    throw new Error("Invalid session");
   return decoded as TokenPayload;
 };

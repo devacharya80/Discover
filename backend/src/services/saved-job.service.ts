@@ -1,10 +1,14 @@
+import { HttpError } from "../lib/http.js";
 import prisma from "../lib/prisma.js";
 
-const activeJobWhere = () => ({ status: "ACTIVE" as const, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] });
+import { activeJobWhere } from "./access.js";
 
 export const saveJobService = async (userId: string, jobId: string) => {
-  const job = await prisma.job.findFirst({ where: { id: jobId, ...activeJobWhere() }, select: { id: true } });
-  if (!job) throw new Error("Job not found or no longer active");
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, ...activeJobWhere() },
+    select: { id: true },
+  });
+  if (!job) throw new HttpError(404, "Job not found or no longer active");
   return prisma.savedJob.upsert({
     where: { userId_jobId: { userId, jobId } },
     create: { userId, jobId },
@@ -15,18 +19,20 @@ export const saveJobService = async (userId: string, jobId: string) => {
 
 export const unsaveJobService = async (userId: string, jobId: string) => {
   const saved = await prisma.savedJob.findUnique({ where: { userId_jobId: { userId, jobId } } });
-  if (!saved) throw new Error("Saved job not found");
+  if (!saved) throw new HttpError(404, "Saved job not found");
   return prisma.savedJob.delete({ where: { id: saved.id } });
 };
 
 export const getSavedJobsService = async (userId: string) =>
   prisma.savedJob.findMany({
-    where: { userId, job: { ...activeJobWhere() } },
+    where: { userId },
     orderBy: { createdAt: "desc" },
     include: {
       job: {
         include: {
-          company: { select: { id: true, name: true, logoUrl: true, verificationStatus: true } },
+          company: {
+            select: { id: true, name: true, logoUrl: true, status: true, verificationStatus: true },
+          },
           location: true,
           externalJob: true,
         },

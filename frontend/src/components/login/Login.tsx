@@ -34,10 +34,7 @@ function Login({ onClose, onSwitchToRegister }: LoginProps) {
       await login(loginData);
       onClose(); // Closes modal and returns to map on success
     } catch (error: any) {
-      console.error("Login failed:", error);
-      setErrorMessage(
-        error?.response?.data?.message || "Invalid email or password. Please try again."
-      );
+      setErrorMessage(error.message || "Invalid email or password. Please try again.");
     }
   };
 
@@ -52,6 +49,7 @@ function Login({ onClose, onSwitchToRegister }: LoginProps) {
       >
         <button
           type="button"
+          aria-label="Close"
           onClick={onClose}
           className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
         >
@@ -72,9 +70,7 @@ function Login({ onClose, onSwitchToRegister }: LoginProps) {
               <div className="mb-3 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
                 <LogIn size={22} />
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
-                Welcome back
-              </h1>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Welcome back</h1>
               <p className="mt-1 text-xs sm:text-sm text-gray-500">
                 Sign in to your account and explore companies around you.
               </p>
@@ -128,19 +124,23 @@ function Login({ onClose, onSwitchToRegister }: LoginProps) {
               ) : (
                 <>
                   Sign in
-                  <ArrowRight size={18} className="transition-transform duration-200 group-hover:translate-x-1" />
+                  <ArrowRight
+                    size={18}
+                    className="transition-transform duration-200 group-hover:translate-x-1"
+                  />
                 </>
               )}
             </motion.button>
 
             <p className="pt-2 text-center text-xs sm:text-sm text-gray-500">
               Don't have an account?{" "}
-              <span
+              <button
+                type="button"
                 onClick={onSwitchToRegister}
                 className="cursor-pointer font-semibold text-blue-600 hover:text-blue-700"
               >
                 Create an account
-              </span>
+              </button>
             </p>
           </motion.form>
         </div>
@@ -179,6 +179,7 @@ function PasswordInput({ label, name, id, value, onChange }: PasswordInputProps)
         />
         <button
           type="button"
+          aria-label="Toggle password visibility"
           onClick={() => setShowPassword((prev) => !prev)}
           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-700"
         >

@@ -50,7 +50,7 @@ model Company {
   website String?
   logoUrl String?
   foundedYear Int?
-  companySize CompanySize @default(SEED_1_10)
+  companySize CompanySize @default(UNKNOWN)
   status CompanyStatus @default(ACTIVE)
   verificationStatus VerificationStatus @default(PENDING)
   createdSource CreatedSource
@@ -65,6 +65,7 @@ model Company {
   @@index([name])
 }
 enum CompanySize {
+  UNKNOWN
   SEED_1_10
   SMALL_11_50
   MEDIUM_51_200
@@ -132,7 +133,7 @@ model CompanyLocation {
 model Job {
   id String @id @default(uuid())
   companyId String
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   locationId String?
   location CompanyLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
   title String
@@ -162,6 +163,7 @@ model Job {
   @@index([expiresAt])
 }
 enum WorkType {
+  UNKNOWN
   FULL_TIME
   PART_TIME
   CONTRACT
@@ -169,11 +171,13 @@ enum WorkType {
   FREELANCE
 }
 enum WorkMode {
+  UNKNOWN
   REMOTE
   HYBRID
   ON_SITE
 }
 enum ExperienceLevel {
+  UNKNOWN
   ENTRYLEVEL
   JUNIOR
   MID_LEVEL

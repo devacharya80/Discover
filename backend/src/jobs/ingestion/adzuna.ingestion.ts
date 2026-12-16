@@ -1,159 +1,115 @@
 import prisma from "../../lib/prisma.js";
-import type { Prisma } from "../../generated/prisma/client.js";
 import { searchAdzunaJobs } from "../providers/adzuna.provider.js";
 import { parseAdzunaJob } from "../parsers/adzuna.parser.js";
 import { validateExternalJob } from "../validators/external-job.validator.js";
 import { checkDuplicateExternalJob } from "../deduplication/job.deduplication.js";
 import { resolveExternalCompany } from "../resolution/company.resolver.js";
 
-export interface AdzunaIngestionOptions {
-  country?: string; page?: number; pages?: number; what?: string; where?: string;
-}
-
-/**
- * A provider location is only promoted to a map location when the provider
- * supplied coordinates. Text-only locations remain on ExternalJob so we do
- * not fabricate a pin for a company.
- */
-const resolveExternalLocation = async (
-  tx: Prisma.TransactionClient,
-  companyId: string,
-  location: { name: string; city?: string; state?: string; country?: string; latitude?: number; longitude?: number },
-) => {
-  if (location.latitude === undefined || location.longitude === undefined) return null;
-
-  const existing = await tx.companyLocation.findFirst({
-    where: { companyId, latitude: location.latitude, longitude: location.longitude },
-    select: { id: true },
-  });
-  if (existing) return existing.id;
-
-  const hasLocation = await tx.companyLocation.findFirst({ where: { companyId }, select: { id: true } });
-  const created = await tx.companyLocation.create({
-    data: {
-      companyId,
-      name: location.name,
-      address: location.name,
-      city: location.city ?? "",
-      state: location.state ?? "",
-      country: location.country ?? "",
-      latitude: location.latitude,
-      longitude: location.longitude,
-      // External sources do not provide postal codes. An empty value preserves
-      // that distinction instead of asserting an invented postal code.
-      pincode: "",
-      isPrimary: !hasLocation,
-    },
-    select: { id: true },
-  });
-  return created.id;
-};
-
-export const ingestAdzunaJobs = async ({
-  country = "in", page = 1, pages = 1, what = "software engineer", where,
-}: AdzunaIngestionOptions = {}) => {
-  const stats = { fetched: 0, inserted: 0, updated: 0, skipped: 0, invalid: 0 };
-  const externalExpiry = () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-
-  for (let currentPage = page; currentPage < page + pages; currentPage++) {
-    const response = await searchAdzunaJobs({ country, page: currentPage, what, where });
+import { z } from "zod";
+import { generateJobFingerprint } from "../deduplication/fingerprint.js";
+export const ingestionSchema = z.object({
+  country: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z]{2}$/)
+    .default("in"),
+  page: z.number().int().min(1).max(1000).default(1),
+  pages: z.number().int().min(1).max(5).default(1),
+  what: z.string().trim().min(2).max(100).default("software engineer"),
+  where: z.string().trim().max(100).optional(),
+});
+const row = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  created: z.string(),
+  redirect_url: z.string(),
+  company: z.object({ display_name: z.string() }),
+  location: z.object({ display_name: z.string(), area: z.array(z.string()).default([]) }),
+  salary_min: z.number().optional(),
+  salary_max: z.number().optional(),
+  salary_is_predicted: z.union([z.number(), z.string()]).optional(),
+  contract_type: z.string().optional(),
+  contract_time: z.string().optional(),
+  latitude: z.number().optional(),
+  longitude: z.number().optional(),
+});
+export async function ingestAdzunaJobs(
+  options: z.input<typeof ingestionSchema> = {},
+  search = searchAdzunaJobs,
+) {
+  const { page, pages, country, what, where } = ingestionSchema.parse(options);
+  const stats = { fetched: 0, inserted: 0, updated: 0, skipped: 0, invalid: 0, failed: 0, failedPages: 0 };
+  for (let i = page; i < page + pages; i++) {
+    let response;
+    try {
+      response = await search({ country, what, where, page: i });
+    } catch (err) {
+      if (i === page) throw err;
+      stats.failedPages++;
+      break;
+    }
     stats.fetched += response.results.length;
-
-    for (const rawJob of response.results) {
-      const validated = validateExternalJob(parseAdzunaJob(rawJob));
-      if (!validated) { stats.invalid++; continue; }
-
-      const duplicate = await checkDuplicateExternalJob(validated);
-      if (duplicate.isDuplicate) {
-        if (duplicate.reason === "EXACT_MATCH") {
-          await prisma.$transaction(async (tx) => {
-            const external = await tx.externalJob.update({
-              where: { jobId: duplicate.jobId },
-              data: {
-                lastSeenAt: new Date(),
-                fingerprint: duplicate.fingerprint ?? undefined,
-                externalLocationName: validated.location.name,
-                externalCity: validated.location.city ?? null,
-                externalState: validated.location.state ?? null,
-                externalCountry: validated.location.country ?? null,
-                externalLatitude: validated.location.latitude ?? null,
-                externalLongitude: validated.location.longitude ?? null,
-              },
-            });
-
-            const existingJob = await tx.job.findUnique({
-              where: { id: external.jobId },
-              select: { companyId: true },
-            });
-
-            const locationId = existingJob
-              ? await resolveExternalLocation(tx, existingJob.companyId, validated.location)
-              : null;
-
-            await tx.job.update({
-              where: { id: external.jobId },
-              data: {
-                ...(locationId ? { locationId } : {}),
-                title: validated.title,
-                description: validated.description,
-                type: validated.type,
-                mode: validated.mode ?? "REMOTE",
-                experienceLevel: validated.experienceLevel,
-                skills: validated.skills,
-                salaryMin: validated.salaryMin ?? null,
-                salaryMax: validated.salaryMax ?? null,
-                externalLink: validated.applicationUrl,
-                status: "ACTIVE",
-                expiresAt: externalExpiry(),
-              },
-            });
-          });
-          stats.updated++;
-        } else {
-          stats.skipped++;
-        }
+    for (const raw of response.results) {
+      const parsed = row.safeParse(raw);
+      const job = parsed.success && validateExternalJob(parseAdzunaJob(parsed.data));
+      if (!job) {
+        stats.invalid++;
         continue;
       }
-
-      const company = await resolveExternalCompany(validated);
-      await prisma.$transaction(async (tx) => {
-        const locationId = await resolveExternalLocation(tx, company.id, validated.location);
-        const createdJob = await tx.job.create({
-          data: {
-            companyId: company.id,
-            ...(locationId ? { locationId } : {}),
-            title: validated.title,
-            description: validated.description,
-            type: validated.type,
-            mode: validated.mode ?? "REMOTE",
-            experienceLevel: validated.experienceLevel,
-            skills: validated.skills,
-            salaryMin: validated.salaryMin ?? null,
-            salaryMax: validated.salaryMax ?? null,
-            externalLink: validated.applicationUrl,
-            source: "EXTERNAL",
-            status: "ACTIVE",
-            createdAt: validated.createdAt,
-            expiresAt: externalExpiry(),
-          },
+      try {
+        const outcome = await prisma.$transaction(async (tx) => {
+          const match = await checkDuplicateExternalJob(tx, job);
+          if (match && (!["ACTIVE"].includes(match.job.status) || match.job.source !== "EXTERNAL"))
+            return "skipped";
+          const loc = job.location;
+          const meta = {
+            fingerprint: generateJobFingerprint(job),
+            lastSeenAt: new Date(),
+            externalLocationName: loc.name,
+            externalCity: loc.city ?? null,
+            externalState: loc.state ?? null,
+            externalCountry: loc.country ?? country,
+            externalLatitude: loc.latitude ?? null,
+            externalLongitude: loc.longitude ?? null,
+          };
+          const data = {
+            title: job.title,
+            description: job.description,
+            type: job.type,
+            mode: job.mode ?? ("UNKNOWN" as const),
+            experienceLevel: job.experienceLevel,
+            skills: job.skills,
+            salaryMin: job.salaryMin ?? null,
+            salaryMax: job.salaryMax ?? null,
+            externalLink: job.applicationUrl,
+            expiresAt: new Date(Date.now() + 30 * 86400000),
+          };
+          if (match) {
+            await tx.job.update({
+              where: { id: match.jobId },
+              data: { ...data, locationId: null, externalJob: { update: meta } },
+            });
+            return "updated";
+          }
+          const company = await resolveExternalCompany(tx, job);
+          await tx.job.create({
+            data: {
+              ...data,
+              companyId: company.id,
+              createdAt: job.createdAt,
+              source: "EXTERNAL",
+              externalJob: { create: { ...meta, provider: job.source, externalId: job.externalId } },
+            },
+          });
+          return "inserted";
         });
-        await tx.externalJob.create({
-          data: {
-            provider: validated.source,
-            externalId: validated.externalId,
-            fingerprint: duplicate.fingerprint,
-            externalLocationName: validated.location.name,
-            externalCity: validated.location.city ?? null,
-            externalState: validated.location.state ?? null,
-            externalCountry: validated.location.country ?? null,
-            externalLatitude: validated.location.latitude ?? null,
-            externalLongitude: validated.location.longitude ?? null,
-            jobId: createdJob.id,
-          },
-        });
-      });
-      stats.inserted++;
+        stats[outcome]++;
+      } catch {
+        stats.failed++;
+      }
     }
   }
   return stats;
-};
+}

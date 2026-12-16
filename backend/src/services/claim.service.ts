@@ -1,22 +1,25 @@
+import { lockCompany } from "./access.js";
+import { HttpError } from "../lib/http.js";
 import prisma from "../lib/prisma.js";
 
-export const createClaimService = async (userId: string, companyId: string) => {
-  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true, verificationStatus: true } });
-  if (!company) throw new Error("Company not found");
+export const createClaimService = async (userId: string, companyId: string) =>
+  prisma.$transaction(async (tx) => {
+    await lockCompany(tx, companyId);
+    if (await tx.companyMember.count({ where: { companyId, role: "OWNER" } }))
+      throw new HttpError(409, "Company already has an owner");
+    const membership = await tx.companyMember.findUnique({
+      where: { userId_companyId: { userId, companyId } },
+      select: { id: true },
+    });
+    if (membership) throw new HttpError(409, "You are already a member of this company");
 
-  const membership = await prisma.companyMember.findUnique({
-    where: { userId_companyId: { userId, companyId } },
-    select: { id: true },
+    const pending = await tx.companyClaimRequest.findFirst({
+      where: { userId, companyId, status: "PENDING" },
+    });
+    if (pending) return pending;
+
+    return tx.companyClaimRequest.create({ data: { userId, companyId } });
   });
-  if (membership) throw new Error("You are already a member of this company");
-
-  const pending = await prisma.companyClaimRequest.findFirst({
-    where: { userId, companyId, status: "PENDING" },
-  });
-  if (pending) return pending;
-
-  return prisma.companyClaimRequest.create({ data: { userId, companyId } });
-};
 
 export const getUserClaimsService = async (userId: string) =>
   prisma.companyClaimRequest.findMany({
@@ -28,11 +31,11 @@ export const getUserClaimsService = async (userId: string) =>
 export const getCompanyClaimsService = async (userId: string, companyId: string) => {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
   const membership = await prisma.companyMember.findUnique({
-    where: { userId_companyId: { userId, companyId } },
+    where: { userId_companyId: { userId, companyId }, company: { status: "ACTIVE" } },
     select: { role: true },
   });
   if (user?.role !== "ADMIN" && (!membership || !["OWNER", "ADMIN"].includes(membership.role))) {
-    throw new Error("You are not authorized to review claims");
+    throw new HttpError(403, "You are not authorized to review claims");
   }
   return prisma.companyClaimRequest.findMany({
     where: { companyId },
@@ -47,32 +50,43 @@ export const reviewClaimService = async (
   status: "APPROVED" | "REJECTED",
 ) => {
   const reviewer = await prisma.user.findUnique({ where: { id: reviewerId }, select: { role: true } });
-  if (reviewer?.role !== "ADMIN") throw new Error("Admin access required");
+  if (reviewer?.role !== "ADMIN") throw new HttpError(403, "Admin access required");
 
   return prisma.$transaction(async (tx) => {
     const claim = await tx.companyClaimRequest.findUnique({ where: { id: claimId } });
-    if (!claim) throw new Error("Claim not found");
-    if (claim.status !== "PENDING") throw new Error("Claim has already been reviewed");
+    if (!claim) throw new HttpError(404, "Claim not found");
+    if (claim.userId === reviewerId) throw new HttpError(403, "You cannot review your own claim");
+    await lockCompany(tx, claim.companyId);
+    if (claim.status !== "PENDING") throw new HttpError(409, "Claim has already been reviewed");
 
-    const updated = await tx.companyClaimRequest.update({
-      where: { id: claimId },
+    const changed = await tx.companyClaimRequest.updateMany({
+      where: { id: claimId, status: "PENDING" },
       data: { status },
     });
-
+    if (!changed.count) throw new HttpError(409, "Already reviewed");
     if (status === "APPROVED") {
-      await tx.companyMember.upsert({
-        where: { userId_companyId: { userId: claim.userId, companyId: claim.companyId } },
-        create: { userId: claim.userId, companyId: claim.companyId, role: "OWNER" },
-        update: { role: "OWNER" },
-      });
-      await tx.company.update({
-        where: { id: claim.companyId },
-        data: { verificationStatus: "VERIFIED" },
+      const companyId = claim.companyId;
+      if (await tx.companyMember.count({ where: { companyId, role: "OWNER" } }))
+        throw new HttpError(409, "Company already owned");
+      await tx.companyMember.create({ data: { userId: claim.userId, companyId, role: "OWNER" } });
+      await tx.companyClaimRequest.updateMany({
+        where: { companyId, status: "PENDING" },
+        data: { status: "REJECTED" },
       });
     }
-
-    return updated;
+    return { ...claim, status };
   });
 };
 
-export const getPendingClaimsAdminService = async (userId: string) => { const user = await prisma.user.findUnique({ where:{id:userId}, select:{role:true} }); if(user?.role!=="ADMIN") throw new Error("Admin access required"); return prisma.companyClaimRequest.findMany({ where:{status:"PENDING"}, orderBy:{requestedAt:"asc"}, include:{ user:{select:{id:true,name:true,email:true}}, company:{select:{id:true,name:true,logoUrl:true,verificationStatus:true}} } }); };
+export const getPendingClaimsAdminService = async (userId: string) => {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (user?.role !== "ADMIN") throw new HttpError(403, "Admin access required");
+  return prisma.companyClaimRequest.findMany({
+    where: { status: "PENDING" },
+    orderBy: { requestedAt: "asc" },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      company: { select: { id: true, name: true, logoUrl: true, verificationStatus: true } },
+    },
+  });
+};

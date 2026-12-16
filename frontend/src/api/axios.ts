@@ -10,7 +10,12 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const message = error?.response?.data?.message;
-    if (message) error.message = message;
+    if (error.response?.status === 401 && !error.config?.url?.includes("/auth/login"))
+      window.dispatchEvent(new Event("session-ended"));
+    const fields = Object.entries(error.response?.data?.errors ?? {})
+      .map(([key, value]) => key + " - " + value)
+      .join(". ");
+    if (message) error.message = fields || message;
     return Promise.reject(error);
   },
 );
